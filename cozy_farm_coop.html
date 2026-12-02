@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>田园小筑：单人 & 轻量联机经营（触屏版）</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: #10151d;
+      color: #eef3f8;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px;
+      gap: 10px;
+      touch-action: manipulation;
+    }
+    .topbar {
+      width: 920px;
+      max-width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #192230;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid #2c3a4f;
+    }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    button {
+      background: #2b3a4e;
+      color: #eef3f8;
+      border: 1px solid #415673;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #374b66; }
+    button.active {
+      background: #2bb673;
+      border-color: #2bb673;
+      color: #0b1310;
+    }
+    button.music-btn.active {
+      background: #f59f00;
+      border-color: #f59f00;
+      color: #151105;
+    }
+    .main-layout {
+      width: 920px;
+      max-width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: flex-start;
+      justify-content: center;
+    }
+    canvas {
+      width: 650px;
+      max-width: 100%;
+      height: auto;
+      aspect-ratio: 650 / 480;
+      background: #1c2a24;
+      border: 2px solid #354b42;
+      border-radius: 10px;
+      display: block;
+    }
+    .sidebar {
+      width: 250px;
+      max-width: 100%;
+      background: #192230;
+      border: 1px solid #2c3a4f;
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .panel-title {
+      font-weight: 700;
+      color: #74c0fc;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+    .stat-row { display: flex; justify-content: space-between; margin: 3px 0; }
+    .log-box {
+      height: 120px;
+      overflow-y: auto;
+      background: #111722;
+      border: 1px solid #283548;
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    /* 触屏虚拟摇杆与交互区 */
+    .touch-controls {
+      width: 100%;
+      max-width: 650px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 16px;
+      background: #161f2c;
+      border: 1px solid #2c3a4f;
+      border-radius: 12px;
+      user-select: none;
+      touch-action: none;
+    }
+    .joystick-base {
+      position: relative;
+      width: 116px;
+      height: 116px;
+      border-radius: 50%;
+      background: rgba(53, 75, 66, 0.45);
+      border: 2px solid #4e7364;
+      touch-action: none;
+    }
+    .joystick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 48px;
+      height: 48px;
+      margin-left: -24px;
+      margin-top: -24px;
+      border-radius: 50%;
+      background: #4dabf7;
+      border: 2px solid #e7f5ff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+      pointer-events: none;
+    }
+    .action-pad {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    .interact-btn {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background: #2bb673;
+      color: #09130e;
+      border: 2px solid #8ce99a;
+      font-size: 16px;
+      font-weight: 800;
+      touch-action: none;
+    }
+    .interact-btn:active {
+      background: #20965d;
+      transform: scale(0.96);
+    }
+    .hint {
+      width: 920px;
+      max-width: 100%;
+      font-size: 12px;
+      color: #9fb0c7;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="btn-group">
+      <button id="modeSingle" class="active" type="button">单人模式</button>
+      <button id="modeCoop" type="button">双人同屏联机</button>
+      <button id="modeOnline" type="button">轻量好友联机(模拟)</button>
+    </div>
+    <div class="btn-group">
+      <button id="afkBtn" class="music-btn" type="button">挂机听歌：关</button>
+      <button id="trackBtn" type="button">曲目：晨风小调</button>
+    </div>
+  </div>
+
+  <div class="main-layout">
+    <div>
+      <canvas id="gameCanvas" width="650" height="480"></canvas>
+      <div class="touch-controls" id="touchControls">
+        <div class="joystick-base" id="joystickBase">
+          <div class="joystick-knob" id="joystickKnob"></div>
+        </div>
+        <div class="action-pad">
+          <button class="interact-btn" id="interactBtn" type="button">交互 (E)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar">
+      <div>
+        <div class="panel-title">资源与状态</div>
+        <div class="stat-row"><span>金币</span><strong id="goldText">50</strong></div>
+        <div class="stat-row"><span>蔬菜</span><strong id="veggieText">2</strong></div>
+        <div class="stat-row"><span>鱼类</span><strong id="fishText">1</strong></div>
+        <div class="stat-row"><span>菜肴</span><strong id="dishText">1</strong></div>
+        <div class="stat-row"><span>P1 体力</span><strong id="p1EnergyText">100</strong></div>
+        <div class="stat-row" id="p2EnergyRow" style="display:none;"><span>P2 体力</span><strong id="p2EnergyText">100</strong></div>
+        <div class="stat-row"><span>当前区域</span><strong id="zoneText">牧场外</strong></div>
+      </div>
+
+      <div>
+        <div class="panel-title">快捷操作</div>
+        <div class="btn-group">
+          <button id="buySeedBtn" type="button">买种子(-10金)</button>
+          <button id="sellDishBtn" type="button">卖菜肴(+25金)</button>
+          <button id="goHomeBtn" type="button">一键回家</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel-title">动态日志</div>
+        <div id="logBox" class="log-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint">
+    <strong>触屏与键盘操作：</strong> 手机端拖动左下角虚拟摇杆移动，点击右下角【交互 (E)】执行种菜、钓鱼、做饭、交易或回家；电脑端可用 <code>WASD</code> + <code>E</code>，双人模式下 P2 可用 <code>方向键</code> + <code>Enter</code>。
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const goldText = document.getElementById("goldText");
+    const veggieText = document.getElementById("veggieText");
+    const fishText = document.getElementById("fishText");
+    const dishText = document.getElementById("dishText");
+    const p1EnergyText = document.getElementById("p1EnergyText");
+    const p2EnergyText = document.getElementById("p2EnergyText");
+    const p2EnergyRow = document.getElementById("p2EnergyRow");
+    const zoneText = document.getElementById("zoneText");
+    const logBox = document.getElementById("logBox");
+
+    const modeSingleBtn = document.getElementById("modeSingle");
+    const modeCoopBtn = document.getElementById("modeCoop");
+    const modeOnlineBtn = document.getElementById("modeOnline");
+    const afkBtn = document.getElementById("afkBtn");
+    const trackBtn = document.getElementById("trackBtn");
+    const buySeedBtn = document.getElementById("buySeedBtn");
+    const sellDishBtn = document.getElementById("sellDishBtn");
+    const goHomeBtn = document.getElementById("goHomeBtn");
+
+    const joystickBase = document.getElementById("joystickBase");
+    const joystickKnob = document.getElementById("joystickKnob");
+    const interactBtn = document.getElementById("interactBtn");
+
+    const state = {
+      mode: "single",
+      gold: 50,
+      veggie: 2,
+      fish: 1,
+      dish: 1,
+      afkMusic: false,
+      trackIndex: 0,
+      afkTimer: 0,
+      friendTimer: 0,
+      cropProgress: 0,
+      cropGrowing: false
+    };
+
+    const tracks = [
+      { name: "晨风小调", notes: [261.63, 329.63, 392.00, 523.25, 392.00, 329.63] },
+      { name: "雨夜篝火", notes: [220.00, 261.63, 329.63, 440.00, 329.63, 293.66] },
+      { name: "林间漫步", notes: [293.66, 369.99, 440.00, 587.33, 440.00, 369.99] }
+    ];
+
+    const stations = [
+      { id: "farm", name: "农田", x: 60, y: 70, w: 150, h: 110, color: "#5c4028" },
+      { id: "pond", name: "池塘", x: 420, y: 65, w: 170, h: 120, color: "#1d5f8a" },
+      { id: "kitchen", name: "灶台", x: 65, y: 310, w: 140, h: 100, color: "#7c3f27" },
+      { id: "shop", name: "货摊", x: 265, y: 310, w: 130, h: 100, color: "#8c6d1f" },
+      { id: "home", name: "小屋", x: 445, y: 305, w: 145, h: 110, color: "#533b6b" }
+    ];
+
+    const p1 = { x: 250, y: 200, size: 22, speed: 195, energy: 100, atHome: false, color: "#4dabf7", label: "P1" };
+    const p2 = { x: 340, y: 200, size: 22, speed: 195, energy: 100, atHome: false, color: "#ff8787", label: "P2" };
+    const friend = { x: 480, y: 150, size: 22, color: "#ffd43b", label: "好友·阿星", active: false };
+
+    const keys = {};
+    const joyVector = { x: 0, y: 0 };
+    let activeTouchId = null;
+
+    let audioCtx = null;
+    let musicInterval = null;
+    let noteStep = 0;
+
+    function addLog(msg) {
+      const time = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+      const line = document.createElement("div");
+      line.textContent = `[${time}] ${msg}`;
+      logBox.prepend(line);
+      if (logBox.children.length > 40) {
+        logBox.removeChild(logBox.lastChild);
+      }
+    }
+
+    function syncUI() {
+      goldText.textContent = state.gold;
+      veggieText.textContent = state.veggie;
+      fishText.textContent = state.fish;
+      dishText.textContent = state.dish;
+      p1EnergyText.textContent = Math.round(p1.energy);
+      p2EnergyText.textContent = Math.round(p2.energy);
+      p2EnergyRow.style.display = state.mode === "coop" ? "flex" : "none";
+      zoneText.textContent = p1.atHome ? "小屋内(安全恢复)" : "牧场外";
+      afkBtn.textContent = `挂机听歌：${state.afkMusic ? "开" : "关"}`;
+      afkBtn.classList.toggle("active", state.afkMusic);
+      trackBtn.textContent = `曲目：${tracks[state.trackIndex].name}`;
+    }
+
+    function playNote(freq) {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.04, audioCtx.currentTime + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.55);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.6);
+    }
+
+    function startMusicLoop() {
+      stopMusicLoop();
+      noteStep = 0;
+      musicInterval = setInterval(() => {
+        if (!state.afkMusic) return;
+        const seq = tracks[state.trackIndex].notes;
+        playNote(seq[noteStep % seq.length]);
+        noteStep++;
+      }, 650);
+    }
+
+    function stopMusicLoop() {
+      if (musicInterval) {
+        clearInterval(musicInterval);
+        musicInterval = null;
+      }
+    }
+
+    function getNearStation(entity) {
+      const cx = entity.x + entity.size / 2;
+      const cy = entity.y + entity.size / 2;
+      for (const st of stations) {
+        if (cx >= st.x - 18 && cx <= st.x + st.w + 18 && cy >= st.y - 18 && cy <= st.y + st.h + 18) {
+          return st;
+        }
+      }
+      return null;
+    }
+
+    function interactStation(player, station) {
+      if (!station) {
+        addLog(`${player.label} 附近没有可交互设施`);
+        return;
+      }
+      if (station.id === "home") {
+        player.atHome = !player.atHome;
+        if (player.atHome) {
+          player.energy = Math.min(100, player.energy + 35);
+          addLog(`${player.label} 回到了小屋，体力恢复至 ${Math.round(player.energy)}`);
+        } else {
+          addLog(`${player.label} 走出了小屋`);
+        }
+        syncUI();
+        return;
+      }
+
+      if (player.energy < 8) {
+        addLog(`${player.label} 体力不足，请先去小屋休息`);
+        return;
+      }
+
+      if (station.id === "farm") {
+        if (!state.cropGrowing && state.cropProgress === 0) {
+          if (state.gold < 5) {
+            addLog("金币不足 5，无法购买种子");
+            return;
+          }
+          state.gold -= 5;
+          state.cropGrowing = true;
+          state.cropProgress = 0.05;
+          player.energy -= 8;
+          addLog(`${player.label} 播下了蔬菜种子(-5金)`);
+        } else if (state.cropProgress >= 1) {
+          state.veggie += 2;
+          state.cropGrowing = false;
+          state.cropProgress = 0;
+          player.energy -= 6;
+          addLog(`${player.label} 收获了 2 份蔬菜`);
+        } else {
+          addLog(`农田生长进度 ${Math.round(state.cropProgress * 100)}%`);
+        }
+      } else if (station.id === "pond") {
+        state.fish += 1;
+        player.energy -= 10;
+        addLog(`${player.label} 在池塘钓到了 1 条鱼`);
+      } else if (station.id === "kitchen") {
+        if (state.veggie >= 1 && state.fish >= 1) {
+          state.veggie -= 1;
+          state.fish -= 1;
+          state.dish += 1;
+          player.energy -= 10;
+          addLog(`${player.label} 烹饪出 1 份美味菜肴`);
+        } else {
+          addLog("做饭需要 1 份蔬菜 + 1 份鱼");
+        }
+      } else if (station.id === "shop") {
+        if (state.dish >= 1) {
+          state.dish -= 1;
+          state.gold += 25;
+          addLog(`${player.label} 出售 1 份菜肴，获得 +25 金币`);
+        } else if (state.veggie >= 1) {
+          state.veggie -= 1;
+          state.gold += 10;
+          addLog(`${player.label} 出售 1 份蔬菜，获得 +10 金币`);
+        } else if (state.fish >= 1) {
+          state.fish -= 1;
+          state.gold += 12;
+          addLog(`${player.label} 出售 1 条鱼，获得 +12 金币`);
+        } else {
+          addLog("货摊没有可出售的物资");
+        }
+      }
+      syncUI();
+    }
+
+    function updateJoystick(clientX, clientY) {
+      const rect = joystickBase.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxRadius = rect.width * 0.36;
+
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > maxRadius) {
+        dx = (dx / dist) * maxRadius;
+        dy = (dy / dist) * maxRadius;
+      }
+
+      joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joyVector.x = maxRadius > 0 ? dx / maxRadius : 0;
+      joyVector.y = maxRadius > 0 ? dy / maxRadius : 0;
+    }
+
+    function resetJoystick() {
+      activeTouchId = null;
+      joyVector.x = 0;
+      joyVector.y = 0;
+      joystickKnob.style.transform = "translate(0px, 0px)";
+    }
+
+    joystickBase.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      const touch = e.changedTouches[0];
+      activeTouchId = touch.identifier;
+      updateJoystick(touch.clientX, touch.clientY);
+    }, { passive: false });
+
+    joystickBase.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      for (const touch of e.changedTouches) {
+        if (touch.identifier === activeTouchId) {
+          updateJoystick(touch.clientX, touch.clientY);
+        }
+      }
+    }, { passive: false });
+
+    joystickBase.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      for (const touch of e.changedTouches) {
+        if (touch.identifier === activeTouchId) {
+          resetJoystick();
+        }
+      }
+    }, { passive: false });
+
+    joystickBase.addEventListener("touchcancel", (e) => {
+      e.preventDefault();
+      resetJoystick();
+    }, { passive: false });
+
+    interactBtn.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      interactStation(p1, getNearStation(p1));
+    }, { passive: false });
+
+    interactBtn.addEventListener("click", () => {
+      interactStation(p1, getNearStation(p1));
+    });
+
+    function setMode(newMode) {
+      state.mode = newMode;
+      modeSingleBtn.classList.toggle("active", newMode === "single");
+      modeCoopBtn.classList.toggle("active", newMode === "coop");
+      modeOnlineBtn.classList.toggle("active", newMode === "online");
+      friend.active = newMode === "online";
+      if (newMode === "online") {
+        addLog("已进入轻量好友联机模式，好友·阿星加入牧场");
+      } else if (newMode === "coop") {
+        addLog("已进入双人同屏联机模式，P2 可用方向键 + Enter 操作");
+      } else {
+        addLog("已切换为单人模式");
+      }
+      syncUI();
+    }
+
+    function movePlayer(player, dx, dy, dt) {
+      player.x += dx * player.speed * dt;
+      player.y += dy * player.speed * dt;
+      player.x = Math.max(10, Math.min(canvas.width - player.size - 10, player.x));
+      player.y = Math.max(10, Math.min(canvas.height - player.size - 10, player.y));
+    }
+
+    function updateAfkAndFriend(dt) {
+      if (state.afkMusic) {
+        p1.energy = Math.min(100, p1.energy + dt * 5);
+        state.afkTimer += dt;
+        if (state.afkTimer >= 4.5) {
+          state.afkTimer = 0;
+          if (!state.cropGrowing && state.cropProgress === 0 && state.gold >= 5) {
+            state.gold -= 5;
+            state.cropGrowing = true;
+            state.cropProgress = 0.2;
+            addLog("[挂机] 自动播种蔬菜(-5金)");
+          } else if (state.cropProgress >= 1) {
+            state.veggie += 2;
+            state.cropGrowing = false;
+            state.cropProgress = 0;
+            addLog("[挂机] 自动收获 +2 蔬菜");
+          } else if (state.veggie >= 1 && state.fish >= 1) {
+            state.veggie -= 1;
+            state.fish -= 1;
+            state.dish += 1;
+            addLog("[挂机] 自动做饭 +1 菜肴");
+          } else if (state.dish >= 1) {
+            state.dish -= 1;
+            state.gold += 25;
+            addLog("[挂机] 自动售出菜肴 +25 金币");
+          } else {
+            state.fish += 1;
+            addLog("[挂机] 听歌垂钓 +1 鱼");
+          }
+          syncUI();
+        }
+      }
+
+      if (friend.active) {
+        state.friendTimer += dt;
+        friend.x = 460 + Math.sin(state.friendTimer * 0.9) * 65;
+        friend.y = 140 + Math.cos(state.friendTimer * 0.7) * 35;
+        if (state.friendTimer >= 6) {
+          state.friendTimer = 0;
+          if (Math.random() < 0.5) {
+            state.veggie += 1;
+            addLog("[好友·阿星] 帮你照料农田，送来 +1 蔬菜");
+          } else {
+            state.fish += 1;
+            addLog("[好友·阿星] 在池塘边钓鱼，分享 +1 鱼");
+          }
+          syncUI();
+        }
+      }
+    }
+
+    function update(dt) {
+      let dx1 = joyVector.x;
+      let dy1 = joyVector.y;
+      if (keys["w"] || keys["W"]) dy1 -= 1;
+      if (keys["s"] || keys["S"]) dy1 += 1;
+      if (keys["a"] || keys["A"]) dx1 -= 1;
+      if (keys["d"] || keys["D"]) dx1 += 1;
+
+      if (Math.hypot(dx1, dy1) > 0.08) {
+        p1.atHome = false;
+        const mag = Math.min(1, Math.hypot(dx1, dy1));
+        const angle = Math.atan2(dy1, dx1);
+        movePlayer(p1, Math.cos(angle) * mag, Math.sin(angle) * mag, dt);
+      }
+
+      if (state.mode === "coop") {
+        let dx2 = 0, dy2 = 0;
+        if (keys["ArrowUp"]) dy2 -= 1;
+        if (keys["ArrowDown"]) dy2 += 1;
+        if (keys["ArrowLeft"]) dx2 -= 1;
+        if (keys["ArrowRight"]) dx2 += 1;
+        if (dx2 !== 0 || dy2 !== 0) {
+          p2.atHome = false;
+          const len = Math.hypot(dx2, dy2);
+          movePlayer(p2, dx2 / len, dy2 / len, dt);
+        }
+      }
+
+      if (state.cropGrowing && state.cropProgress < 1) {
+        state.cropProgress = Math.min(1, state.cropProgress + dt * 0.16);
+      }
+
+      if (p1.atHome) p1.energy = Math.min(100, p1.energy + dt * 12);
+      if (state.mode === "coop" && p2.atHome) p2.energy = Math.min(100, p2.energy + dt * 12);
+
+      updateAfkAndFriend(dt);
+      syncUI();
+    }
+
+    function drawStation(st) {
+      ctx.fillStyle = st.color;
+      ctx.fillRect(st.x, st.y, st.w, st.h);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(st.x, st.y, st.w, st.h);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 14px sans-serif";
+      ctx.fillText(st.name, st.x + 10, st.y + 22);
+
+      if (st.id === "farm") {
+        const statusText = state.cropProgress >= 1
+          ? "可收获 [E]"
+          : state.cropGrowing
+            ? `生长中 ${Math.round(state.cropProgress * 100)}%`
+            : "播种(-5金) [E]";
+        ctx.fillStyle = "#d8f5a2";
+        ctx.font = "12px sans-serif";
+        ctx.fillText(statusText, st.x + 10, st.y + 46);
+      } else if (st.id === "pond") {
+        ctx.fillStyle = "#a5d8ff";
+        ctx.font = "12px sans-serif";
+        ctx.fillText("钓鱼 [E]", st.x + 10, st.y + 46);
+      } else if (st.id === "kitchen") {
+        ctx.fillStyle = "#ffd8a8";
+        ctx.font = "12px sans-serif";
+        ctx.fillText("1菜+1鱼→菜肴 [E]", st.x + 10, st.y + 46);
+      } else if (st.id === "shop") {
+        ctx.fillStyle = "#fff3bf";
+        ctx.font = "12px sans-serif";
+        ctx.fillText("出售物资换金 [E]", st.x + 10, st.y + 46);
+      } else if (st.id === "home") {
+        ctx.fillStyle = "#e5dbff";
+        ctx.font = "12px sans-serif";
+        ctx.fillText("回家补体力 [E]", st.x + 10, st.y + 46);
+      }
+    }
+
+    function drawPlayer(p) {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p.x, p.y, p.size, p.size);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillText(p.label, p.x, p.y - 5);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (const st of stations) {
+        drawStation(st);
+      }
+
+      drawPlayer(p1);
+      if (state.mode === "coop") {
+        drawPlayer(p2);
+      }
+      if (friend.active) {
+        drawPlayer(friend);
+      }
+    }
+
+    let lastTs = 0;
+    function loop(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      lastTs = ts;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      keys[e.key] = true;
+      if (e.key === "e" || e.key === "E") {
+        interactStation(p1, getNearStation(p1));
+      }
+      if (e.key === "Enter" && state.mode === "coop") {
+        interactStation(p2, getNearStation(p2));
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keys[e.key] = false;
+    });
+
+    modeSingleBtn.addEventListener("click", () => setMode("single"));
+    modeCoopBtn.addEventListener("click", () => setMode("coop"));
+    modeOnlineBtn.addEventListener("click", () => setMode("online"));
+
+    afkBtn.addEventListener("click", () => {
+      state.afkMusic = !state.afkMusic;
+      if (state.afkMusic) {
+        startMusicLoop();
+        addLog(`开启挂机听歌模式，正在播放《${tracks[state.trackIndex].name}》`);
+      } else {
+        stopMusicLoop();
+        addLog("已关闭挂机听歌模式");
+      }
+      syncUI();
+    });
+
+    trackBtn.addEventListener("click", () => {
+      state.trackIndex = (state.trackIndex + 1) % tracks.length;
+      addLog(`切换曲目为《${tracks[state.trackIndex].name}》`);
+      syncUI();
+    });
+
+    buySeedBtn.addEventListener("click", () => {
+      if (state.gold < 10) {
+        addLog("金币不足 10，无法购买种子");
+        return;
+      }
+      state.gold -= 10;
+      state.veggie += 2;
+      addLog("购买了 2 份蔬菜物资(-10金)");
+      syncUI();
+    });
+
+    sellDishBtn.addEventListener("click", () => {
+      if (state.dish < 1) {
+        addLog("没有可出售的菜肴");
+        return;
+      }
+      state.dish -= 1;
+      state.gold += 25;
+      addLog("快捷售出 1 份菜肴(+25金)");
+      syncUI();
+    });
+
+    goHomeBtn.addEventListener("click", () => {
+      const home = stations.find((s) => s.id === "home");
+      p1.x = home.x + 40;
+      p1.y = home.y + 40;
+      p1.atHome = true;
+      p1.energy = Math.min(100, p1.energy + 35);
+      addLog("P1 已回家休息，体力恢复");
+      syncUI();
+    });
+
+    addLog("触屏摇杆已就绪，拖动左下角摇杆移动并点击右侧【交互 (E)】！");
+    syncUI();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
